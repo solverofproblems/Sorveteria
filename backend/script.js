@@ -3,11 +3,22 @@ import express from 'express';
 import dotenv from 'dotenv';
 import cors from 'cors';
 import {PolynomialRegression} from "ml-regression";
+import { hashPasswordPqc } from './crypto.js';
 
 const app = express();
 dotenv.config();
 app.use(express.json());
-app.use(cors());
+
+const corsOrigins = process.env.CORS_ORIGINS
+    ? process.env.CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean)
+    : '*';
+app.use(cors({ origin: corsOrigins }));
+
+app.use((req, res, next) => {
+    res.setHeader('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    next();
+});
 
 
 const supabase_access = createClient(
@@ -110,12 +121,13 @@ app.post('/cadastroUsuario', async (req, res) => {
             // Não retornar erro aqui, apenas log, pois o usuário já foi criado
         }
 
-        // Inserir no banco de dados
+        // Inserir no banco de dados (nunca armazenar senha em texto claro)
+        const senhaHash = hashPasswordPqc(senha);
         const { data: insertData, error: insertError } = await supabase_access.from('usuarioscadastro').insert({
             id: userID,
             nome: nome,
             email: email,
-            senha: senha
+            senha: senhaHash
         });
 
         if (insertError) {
@@ -309,4 +321,7 @@ app.post('/calculoFuturo', async(req,res) => {
 
 
 
-app.listen(5000);
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, () => {
+    console.log(`Sorveteria backend online on port ${PORT} (TLS 1.3 outbound enforced)`);
+});
